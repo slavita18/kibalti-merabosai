@@ -1,6 +1,6 @@
 /* entry gate of the published build: the closed binding */
 body.gate-on #app, body.gate-on #toasts { display: none; }
-.gate { position: fixed; inset: 0; z-index: 200; overflow: auto; display: flex; align-items: center; justify-content: center; padding: clamp(.8rem, 4vw, 2rem); }
+.gate { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; -webkit-overflow-scrolling: touch; z-index: 200; overflow: auto; display: flex; align-items: center; justify-content: center; padding: clamp(.8rem, 4vw, 2rem); }
 .gate-card { width: min(27rem, 100%); margin: auto; border: 1px solid rgba(228, 223, 225, .85); outline: 1px solid rgba(228, 223, 225, .45); outline-offset: 4px; padding: clamp(1.4rem, 6vw, 2.6rem) clamp(1rem, 5vw, 2.2rem) 1.6rem; text-align: center; background: linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, .16)); border-radius: 3px; display: flex; flex-direction: column; align-items: center; gap: 1.1rem; }
 .gate-arch { width: 100%; padding: 1.3rem .5rem 1.1rem; border: 1px solid rgba(228, 223, 225, .7); border-radius: 46% 46% 4px 4px / 30% 30% 4px 4px; background: rgba(0, 0, 0, .14); }
 .gate-title { font-family: var(--font-display); font-weight: 400; font-size: clamp(2.3rem, 11vw, 3.4rem); line-height: 1; color: #f8f0f2; text-shadow: 0 2px 0 #1a060c, 0 0 2px #1a060c; margin: 0; }
@@ -17,3 +17,6 @@ body.gate-on #app, body.gate-on #toasts { display: none; }
 .gate-mark span.chip { display: block; background: #fdfbf6; border-radius: 6px; padding: .5rem .8rem; line-height: 0; }
 .gate-mark img { display: block; width: clamp(8.5rem, 40vw, 11rem); height: auto; }
 .gate-plain { max-width: 26rem; text-align: center; color: #f3e7ea; font-family: var(--font-text); font-size: 1.2rem; line-height: 1.6; }
+.gate-how { max-width: 24rem; margin: 0; color: #f3e7ea; font-family: var(--font-ui); font-size: 1.08rem; line-height: 1.5; }
+.gate-link { max-width: 100%; margin: 0; padding: .5rem .7rem; background: rgba(0, 0, 0, .3); border-radius: .4rem; color: #fff; font-family: monospace; font-size: .85rem; word-break: break-all; -webkit-user-select: all; user-select: all; }
+.gate-code { font-size: max(2rem, 16px); }

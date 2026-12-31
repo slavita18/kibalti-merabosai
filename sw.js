@@ -1,5 +1,5 @@
 // Service worker of the published build: decrypts data/, pages/, pdf/ and js/ for the page, its workers and images.
-const CFG = {"build": "395c5f630205", "remote": {"pages/": "../kibalti-merabosai-pages/"}};      // { build, remote: { 'pages/': '../other-site/' } } written by scripts/publish/build.py
+const CFG = {"build": "90ec67a6fcb1", "remote": {"pages/": "../kibalti-merabosai-pages/"}};      // { build, remote: { 'pages/': '../other-site/' } } written by scripts/publish/build.py
 const BUILD = CFG.build, ENC = ['data/', 'pages/', 'pdf/', 'js/'];
 const ROOT = new URL('./', self.location), SCOPE = ROOT.pathname;
 const C_SHELL = 'km-shell-' + BUILD, C_DATA = 'km-data-' + BUILD, C_PAGES = 'km-pages-' + BUILD, MAX_PAGES = 400;
@@ -9,14 +9,21 @@ let keyP = null;
 
 function readKey() {
   return new Promise((res) => {
-    let r; try { r = indexedDB.open('km-gate', 1); } catch (e) { res(null); return; }
+    const t = setTimeout(() => res(null), 4000);                 // some iOS versions never answer: do not hang the request
+    const done = (v) => { clearTimeout(t); res(v); };
+    let r; try { r = indexedDB.open('km-gate', 1); } catch (e) { done(null); return; }
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onerror = () => res(null);
-    r.onsuccess = () => { const db = r.result; try { const q = db.transaction('kv', 'readonly').objectStore('kv').get('key'); q.onsuccess = () => { db.close(); res(q.result || null); }; q.onerror = () => { db.close(); res(null); }; } catch (e) { db.close(); res(null); } };
+    r.onerror = r.onblocked = () => done(null);
+    r.onsuccess = () => { const db = r.result; try { const q = db.transaction('kv', 'readonly').objectStore('kv').get('key'); q.onsuccess = () => { db.close(); done(q.result || null); }; q.onerror = () => { db.close(); done(null); }; } catch (e) { db.close(); done(null); } };
   });
 }
-// the worker may be stopped at any time and lose its memory: the key is read again from IndexedDB when needed
-async function getKey() { if (!keyP) keyP = readKey(); const k = await keyP; if (!k) keyP = null; return k; }
+// the worker may be stopped at any time and lose its memory: the key is read again from IndexedDB when needed.
+// It is stored as a CryptoKey, or as raw bytes where the browser cannot store a CryptoKey.
+async function getKey() {
+  if (!keyP) keyP = readKey().then((v) => (!v ? null : v instanceof CryptoKey ? v : crypto.subtle.importKey('raw', v, { name: 'AES-GCM', length: 256 }, false, ['decrypt']))).catch(() => null);
+  const k = await keyP; if (!k) keyP = null; return k;
+}
+async function tellLocked() { try { for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'locked' }); } catch (e) { /* nobody to tell */ } }
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
@@ -71,7 +78,7 @@ async function sealed(rel) {
   }
   const keep = fresh && cache ? resp.clone() : null;
   const buf = await resp.arrayBuffer();
-  const key = await getKey(); if (!key) return new Response('locked', { status: 401, statusText: 'locked' });
+  const key = await getKey(); if (!key) { tellLocked(); return new Response('locked', { status: 401, statusText: 'locked' }); }
   let plain;
   try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: enc.encode(rel) }, key, buf.slice(12)); }
   catch (err) { if (cache && !fresh) await cache.delete(src); return new Response('cannot open', { status: 403, statusText: 'cannot open' }); }

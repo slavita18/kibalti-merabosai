@@ -173,7 +173,7 @@ mark, .hl { background: var(--mark); color: var(--ink); border-radius: 2px; padd
 
 /* search box in the header: the plate. Builder 3 mounts into .hdr-search; this also styles the plain fallback form */
 .sbox { display: flex; align-items: stretch; min-height: 2.9rem; border-radius: .5rem; overflow: hidden; }
-.sbox input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--plate-ink); padding: .4rem .9rem; font-size: 1.02rem; outline-offset: -3px; }
+.sbox input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--plate-ink); padding: .4rem .9rem; font-size: max(16px, 1.02rem); outline-offset: -3px; }   /* 16px: iOS does not zoom the page on focus */
 .sbox input::placeholder { color: #b5adb1; opacity: 1; }
 .sbox button { border: 0; background: transparent; color: var(--plate-ink); min-width: 2.75rem; display: inline-flex; align-items: center; justify-content: center; outline-offset: -3px; }
 .sbox button:hover { background: rgba(255, 255, 255, .1); }
