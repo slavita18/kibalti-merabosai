@@ -1,6 +1,6 @@
 // Entry gate of the published build. The book data in this repository is encrypted; the code opens it on this device.
 // Nothing here knows the code: a wrong one simply fails to decrypt gate/check.bin.
-const CFG = {"salt": "RppURHhIQS+3dIjp5haw4Q==", "iter": 600000, "build": "90ec67a6fcb1"};      // { salt, iter, build } written by scripts/publish/build.py
+const CFG = {"salt": "RppURHhIQS+3dIjp5haw4Q==", "iter": 600000, "build": "1313ae3c6bcd"};      // { salt, iter, build } written by scripts/publish/build.py
 const here = new URL('./', import.meta.url), root = new URL('../', import.meta.url);
 const enc = new TextEncoder();
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

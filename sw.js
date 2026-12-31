@@ -1,5 +1,5 @@
 // Service worker of the published build: decrypts data/, pages/, pdf/ and js/ for the page, its workers and images.
-const CFG = {"build": "90ec67a6fcb1", "remote": {"pages/": "../kibalti-merabosai-pages/"}};      // { build, remote: { 'pages/': '../other-site/' } } written by scripts/publish/build.py
+const CFG = {"build": "1313ae3c6bcd", "remote": {"pages/": "../kibalti-merabosai-pages/"}};      // { build, remote: { 'pages/': '../other-site/' } } written by scripts/publish/build.py
 const BUILD = CFG.build, ENC = ['data/', 'pages/', 'pdf/', 'js/'];
 const ROOT = new URL('./', self.location), SCOPE = ROOT.pathname;
 const C_SHELL = 'km-shell-' + BUILD, C_DATA = 'km-data-' + BUILD, C_PAGES = 'km-pages-' + BUILD, MAX_PAGES = 400;
