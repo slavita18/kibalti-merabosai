@@ -125,3 +125,43 @@
 }
 @media print { .ks-top, .ks-opts, .ks-vols, .ks-secbar, .ks-actions, .ks-more { display: none; } }
 :root[data-theme="dark"] .ks-box .sbox input::-webkit-search-cancel-button { filter: grayscale(1); }
+
+/* ---------- round 4: places, additions, neighbouring passages ---------- */
+.ks-places { max-width: 40rem; margin: 1.1rem auto 0; background: var(--paper); border: 1px solid var(--line); border-inline-start: 3px solid var(--brand); border-radius: var(--r); padding: .5rem .5rem .4rem; }
+.ks-places:empty { display: none; }
+.ks-places-h { font-family: var(--font-ui); font-size: .88rem; font-weight: 400; color: var(--muted); padding-inline: .6rem; margin: 0; }
+.ks-places ul { list-style: none; margin: 0; padding: 0; }
+.ks-place { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 1rem; min-height: 2.75rem; padding: .5rem .6rem; border-radius: var(--r); text-decoration: none; color: var(--brand); }
+.ks-place:hover { background: var(--wash, var(--paper-2)); }
+.ks-place b { font-family: var(--font-text); font-size: 1.15rem; }
+.ks-place span { font-size: .9rem; color: var(--muted); }
+.ks-check { display: flex !important; align-items: center; gap: .6rem; min-height: 2.75rem; margin: .3rem 0 0 !important; grid-column: 1 / -1; cursor: pointer; color: var(--ink) !important; }
+.ks-check[hidden] { display: none !important; }
+.ks-check input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--brand); }
+.ks-next { border-top: 1px dotted var(--line); margin-top: .4rem; padding-top: .3rem; }
+.ks-next-src { color: var(--muted); font-size: .95rem; }
+.ks-also { margin-top: .2rem; font-size: .92rem; color: var(--muted); }
+.ks-also a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+@media (max-width: 30rem) { .ks-act { padding-inline: .5rem; } }
+@media print { .ks-places { display: none; } }
+.ks-ways { padding: .2rem .8rem .5rem; border-inline-start: 2px solid var(--line); }
+.ks-forms-h { font-family: var(--font-ui) !important; }
+@media (max-width: 47.99rem) {
+  .ks-has-q .ks-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* the box says it; the results come sooner */
+  .ks-has-q.ks { padding-top: .8rem; }
+  .ks-has-q .ks-opts { margin-top: .6rem; }
+  .ks-has-q .ks-places { margin-top: .7rem; }
+  .ks-has-q .ks-status { margin-top: .8rem; font-size: 1.15rem; }
+  .ks-has-q .ks-notes { margin-top: .2rem; gap: 0; }
+}
+
+/* round 4, design pass: the page has one box, on paper (the header's own is hidden on this page, see base.css) */
+.ks-top .ks-box-big .sbox { min-height: 3.6rem; }
+.ks-top .ks-box-big .sbox input { font-size: max(16px, 1.25rem); }
+.ks-top .sbox button { border-inline-start: 1px solid var(--line); }
+@media (max-width: 47.99rem) {
+  /* the row of volumes scrolls: its end fades out, and the last chip can be pulled clear of the fade */
+  .ks-vols { padding-inline-end: 3rem; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent); }
+  .ks-vols::-webkit-scrollbar { display: none; }
+}
