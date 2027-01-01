@@ -1,6 +1,6 @@
 // Entry gate of the published build. The book data in this repository is encrypted; the code opens it on this device.
-// Nothing here knows the code: a wrong one simply fails to open the few sealed bytes of CFG.check.
-const CFG = {"salt": "RppURHhIQS+3dIjp5haw4Q==", "iter": 600000, "build": "c80d97357c97", "check": "51SpIKldkU4ysMf0ty2XWVRAQfDammQahJb0vL19T1mKQJ8="};      // { salt, iter, build, check } written by scripts/publish/build.py
+// Nothing here knows the code: a wrong one simply fails to decrypt gate/check.bin.
+const CFG = {"salt": "RppURHhIQS+3dIjp5haw4Q==", "iter": 600000, "build": "1313ae3c6bcd"};      // { salt, iter, build } written by scripts/publish/build.py
 const here = new URL('./', import.meta.url), root = new URL('../', import.meta.url);
 const enc = new TextEncoder();
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -25,10 +25,10 @@ async function remember(key, code) {
   const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
   await saveKey(await crypto.subtle.deriveBits(kdf(), base, 256));
 }
-/** does the key open this site? needs no network */
+/** true: key opens the check file · false: it does not · null: could not fetch it (offline) */
 async function verify(key) {
-  const buf = b64(CFG.check);
-  try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: enc.encode('gate/check') }, key, buf.slice(12)); return true; } catch (e) { return false; }
+  let buf; try { const r = await fetch(new URL('check.bin', here), { cache: 'no-store' }); if (!r.ok) return null; buf = await r.arrayBuffer(); } catch (e) { return null; }
+  try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: enc.encode('gate/check.bin') }, key, buf.slice(12)); return true; } catch (e) { return false; }
 }
 
 const MARK = `<div class="gate-mark"><span>עריכה · עיצוב · הדפסה</span><span class="chip"><img src="${new URL('assets/slavita-he.png', root).href}" width="564" height="199" alt="סלאוויטא, Slavita Publishing"></span></div>`;
@@ -57,132 +57,64 @@ function ask(note) {
   const g = screen(`<form class="gate-card" id="gate-form" novalidate>
       <div class="gate-arch"><h1 class="gate-title">קבלתי מרבותי</h1></div>
       <label for="gate-code">קוד הכניסה</label>
-      <input class="gate-code plate" id="gate-code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="······" aria-describedby="gate-msg" required>
+      <input class="gate-code plate" id="gate-code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="······" aria-describedby="gate-msg" required>
       <button class="gate-go" type="submit" id="gate-go">כניסה</button>
       <p class="gate-msg" id="gate-msg" role="status" aria-live="assertive">${note || 'מקישים את הקוד פעם אחת, והמכשיר יזכור אותו.'}</p>
       ${MARK}
     </form>`);
   const form = g.querySelector('form'), input = g.querySelector('input'), go = g.querySelector('button'), msg = g.querySelector('#gate-msg');
   const say = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
-  // digits of any kind are accepted (a pasted code with spaces, the digits of an Arabic or Persian keyboard)
-  const clean = (t) => t.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (c) => String((c.charCodeAt(0) & 15) % 10)).replace(/\D/g, '');
-  let busy = false, quiet = 0, tried = '';
-  async function enter(key, code) {
-    busy = true; go.disabled = true; say('נפתח…');
-    try { await remember(key, code); } catch (err) { say('הדפדפן אינו מאפשר לשמור את הקוד במכשיר (אולי מצב גלישה פרטית). אפשר לנסות בחלון רגיל.', true); busy = false; go.disabled = false; return; }
-    try { await start(); } catch (err) { console.error(err); busy = false; go.disabled = false; say(navigator.onLine === false ? 'אין חיבור לרשת כרגע. נסו שוב בעוד רגע.' : 'לא ניתן היה להביא את הספרים. בדקו את החיבור לרשת ונסו שוב.', true); }
-  }
-  input.addEventListener('input', () => {
-    const d = clean(input.value); if (d !== input.value) input.value = d;
-    if (msg.classList.contains('bad')) say('');
-    // the right code opens by itself, without looking for the button; a wrong one is only told after the button
-    clearTimeout(quiet); if (d.length >= 4 && d !== tried) quiet = setTimeout(async () => { tried = d; try { const key = await derive(d); if (!busy && input.value === d && await verify(key) && !busy) await enter(key, d); } catch (e) { /* the button will tell */ } }, 220);
-  });
+  input.addEventListener('input', () => { const d = input.value.replace(/\D/g, ''); if (d !== input.value) input.value = d; });
   form.addEventListener('submit', async (e) => {
-    e.preventDefault(); if (busy) return; clearTimeout(quiet); const code = clean(input.value);
+    e.preventDefault(); const code = input.value.trim();
     if (!code) { say('נא להקיש את הקוד.', true); input.focus(); return; }
-    busy = true; go.disabled = true; say('בודק…');
+    go.disabled = true; say('בודק…');
     try {
-      const key = await derive(code);
-      if (await verify(key)) { await enter(key, code); return; }
-      say('הקוד אינו נכון. נסו שוב.', true); input.value = ''; tried = '';
+      const key = await derive(code); const ok = await verify(key);
+      if (ok === true) { try { await remember(key, code); } catch (err) { say('הדפדפן אינו מאפשר לשמור את הקוד במכשיר (אולי מצב גלישה פרטית). אפשר לנסות בחלון רגיל.', true); go.disabled = false; return; } say('נפתח…'); await start(); return; }
+      if (ok === null) say('אין חיבור לרשת כרגע. נסו שוב בעוד רגע.', true);
+      else { say('הקוד אינו נכון. נסו שוב.', true); input.value = ''; }
     } catch (err) { say('אירעה תקלה בבדיקת הקוד. נסו שוב.', true); }
-    busy = false; go.disabled = false; input.focus();
+    go.disabled = false; input.focus();
   });
   input.focus();
 }
 
-/* ---------------- the service worker, and changing from one version to the next ---------------- */
-// Registered at once, while the code is being typed: by the time the code is in, the site is already on the device.
-let regP = null;
-const register = () => (regP ||= navigator.serviceWorker.register(new URL('sw.js', root), { scope: root.pathname, updateViaCache: 'none' }).catch((e) => { regP = null; throw e; }));
-/** a question to a worker; null when it does not answer (the first edition of the worker knows no questions) */
-function askWorker(w, msg, ms = 6000) { return new Promise((res) => { const ch = new MessageChannel(), t = setTimeout(() => res(null), ms); ch.port1.onmessage = (e) => { clearTimeout(t); res(e.data); }; try { w.postMessage(msg, [ch.port2]); } catch (e) { clearTimeout(t); res(null); } }); }
-const changed = (ms) => new Promise((res) => { const t = setTimeout(() => res(false), ms); navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); res(true); }, { once: true }); });
-/** reload, but never round and round */
-function reloadOnce(why) { let n = 9; try { const o = JSON.parse(sessionStorage.getItem('km-reload') || '{}'); n = Date.now() - (o.t || 0) < 30000 ? (o.n || 0) + 1 : 1; sessionStorage.setItem('km-reload', JSON.stringify({ n, t: Date.now(), why })); } catch (e) { /* no memory: do not risk a loop */ } if (n > 2) return false; location.reload(); return true; }
-const never = () => new Promise(() => {});
-
-/** the first installation may fail on a weak line: say so, instead of waiting for ever */
-async function active(again) {
-  const reg = await register(); if (reg.active) return reg; const w = reg.installing || reg.waiting;
-  if (!w) { regP = null; if (again) throw new Error('no worker'); return active(true); }              // it failed before anybody looked: once more
-  return new Promise((res, rej) => { const look = () => { if (w.state === 'activated' || reg.active) res(reg); else if (w.state === 'redundant') { regP = null; rej(new Error('the site could not be fetched')); } }; w.addEventListener('statechange', look); look(); });
-}
-
+/** the service worker decrypts data/, pages/, pdf/ and js/; the app starts only once it controls this page */
 async function start() {
-  const reg = await active(), sw = navigator.serviceWorker;
-  // a newer version is waiting: no book is open in this tab yet, so this is the moment
-  if (reg.waiting) { const c = changed(5000); going = true; reg.waiting.postMessage({ type: 'activate' }); await c; if (reloadOnce('waiting')) await never(); going = false; }
-  if (!sw.controller) {
-    const got = changed(4000); const w = reg.active; if (w) w.postMessage({ type: 'claim' });
-    if (!(await got) && !sw.controller) {
+  const reg = await navigator.serviceWorker.register(new URL('sw.js', root), { scope: root.pathname, updateViaCache: 'none' });
+  reg.update().catch(() => {});
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) {
+    const got = new Promise((res) => navigator.serviceWorker.addEventListener('controllerchange', () => res(true), { once: true }));
+    const sw = reg.active || (await navigator.serviceWorker.ready).active; if (sw) sw.postMessage({ type: 'claim' });
+    const ok = await Promise.race([got, new Promise((res) => setTimeout(() => res(false), 4000))]);
+    if (!ok && !navigator.serviceWorker.controller) {
       // a forced reload leaves the page without its worker; one ordinary reload brings it back
-      if (reloadOnce('no worker')) await never();
+      let tried = false; try { tried = sessionStorage.getItem('km-reload') === '1'; sessionStorage.setItem('km-reload', '1'); } catch (e) { tried = true; }
+      if (!tried) { location.reload(); return; }
       plain('לא ניתן היה להפעיל את האתר בדפדפן הזה. נסו לרענן את הדף, או לפתוח אותו בדפדפן אחר.'); return;
     }
   }
-  let h = await askWorker(sw.controller, { type: 'hello' });
-  if (!h || h.build !== CFG.build) {
-    // this page and the worker are of two versions: bring the worker up to the page
-    await reg.update().catch(() => {}); const w = reg.installing || reg.waiting;
-    if (w) { const c = changed(25000); if (w.state === 'installed') w.postMessage({ type: 'activate' }); else w.addEventListener('statechange', () => { if (w.state === 'installed') w.postMessage({ type: 'activate' }); }); going = true; await c; going = false; h = await askWorker(sw.controller, { type: 'hello' }); }
-    if (h && h.build !== CFG.build && reloadOnce('two versions')) await never();
-  }
-  if (h && h.open === false) { await dropKey(); ask('הקוד שנשמר במכשיר אינו פותח עוד את האתר. נא להקיש את הקוד העדכני.'); return; }
-  if (h && h.open === null && !(await fetch(new URL('data/books.json', root)).then((r) => r.ok, () => false))) throw new Error('the books cannot be fetched');
-  window.kmGate = { build: CFG.build, logout, worker: (msg, ms) => askWorker(sw.controller, msg, ms), busy: false };
-  // Firefox asks the reader a question for this, so there it waits until a volume is saved (offline.js)
-  try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); } catch (e) { /* optional */ }
-  follow(reg);
+  try { sessionStorage.removeItem('km-reload'); } catch (e) { /* ignore */ }
+  window.kmGate = { build: CFG.build, logout };
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* optional */ }
+  // the browser may clear a site's storage after weeks without a visit; if the key is gone mid-visit, ask for the code again
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (!e.data || e.data.type !== 'locked' || leaving) return;
+    let last = 0; try { last = +sessionStorage.getItem('km-locked') || 0; sessionStorage.setItem('km-locked', String(Date.now())); } catch (err) { /* ignore */ }
+    if (Date.now() - last > 30000) location.reload();
+  });
   const g = document.getElementById('km-gate'); if (g) g.remove(); document.body.classList.remove('gate-on');
   await import(new URL('js/app.js', root).href);
-  putBack(); offlineParts(); setTimeout(() => sw.controller && sw.controller.postMessage({ type: 'later' }), 4000);
+  // what was loaded before the worker took control (this document, styles, fonts) is fetched once more through it,
+  // so the next visit opens even with no network
+  setTimeout(() => {
+    const seen = new Set([location.href.split('#')[0], root.href]);
+    for (const e of performance.getEntriesByType('resource')) if (e.name.startsWith(root.href) && !/\/(data|pages|pdf|js)\//.test(e.name.slice(root.href.length - 1))) seen.add(e.name);
+    for (const u of seen) fetch(u).catch(() => {});
+  }, 1500);
 }
-
-/* A new version is brought in the background and takes over when nobody is disturbed: when the tab goes out of sight, or at the
-   next step to another page of the site. Never under the eyes of a reader, and never over something half written. */
-let going = false, leaving = false;
-function follow(reg) {
-  const sw = navigator.serviceWorker; let touched = false, other = false, lastLook = Date.now();
-  for (const t of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(t, () => { touched = true; }, { once: true, passive: true, capture: true });
-  const writing = () => { const a = document.activeElement; return window.kmGate.busy || [...document.querySelectorAll('textarea')].some((t) => t.value !== t.defaultValue) || !!(a && a.isContentEditable); };
-  const due = () => other || !!reg.waiting;
-  function change() {
-    if (going || leaving) return; going = true;
-    try { sessionStorage.setItem('km-place', JSON.stringify({ h: location.hash, y: scrollY, t: Date.now() })); } catch (e) { /* ignore */ }
-    const go = () => { if (!reloadOnce('new version')) { going = false; other = false; } };
-    if (reg.waiting) { changed(4000).then(go); reg.waiting.postMessage({ type: 'activate' }); } else go();
-  }
-  const ready = () => { if (document.hidden ? !writing() : !touched && performance.now() < 6000) change(); };
-  const look = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) ready(); }); };
-  look(reg.installing); reg.addEventListener('updatefound', () => look(reg.installing)); reg.update().catch(() => {});
-  sw.addEventListener('controllerchange', () => { if (going) return; other = true; if (document.hidden) ready(); });       // another tab changed over
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (due() && !writing()) change(); } else if (Date.now() - lastLook > 3600e3) { lastLook = Date.now(); reg.update().catch(() => {}); }
-  });
-  addEventListener('hashchange', (e) => { if (due() && !writing()) { e.stopImmediatePropagation(); change(); } });             // before the site's own listener
-  sw.addEventListener('message', (e) => {
-    const t = e.data && e.data.type; if (leaving) return;
-    if (t === 'newer') change();
-    // the browser may clear a site's storage after weeks without a visit; if the key is gone mid-visit, ask for the code again
-    if (t === 'locked') { let last = 0; try { last = +sessionStorage.getItem('km-locked') || 0; sessionStorage.setItem('km-locked', String(Date.now())); } catch (err) { /* ignore */ } if (Date.now() - last > 30000) location.reload(); }
-  });
-}
-/** after changing over: the same place on the page */
-function putBack() {
-  let o = null; try { o = JSON.parse(sessionStorage.getItem('km-place')); sessionStorage.removeItem('km-place'); } catch (e) { /* ignore */ }
-  if (!o || o.h !== location.hash || !(o.y > 0) || Date.now() - o.t > 60000) return;
-  let stop = false, n = 0; for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(t, () => { stop = true; }, { once: true, passive: true });
-  const step = () => { if (stop || n++ > 25) return; if (document.documentElement.scrollHeight - innerHeight >= o.y && Math.abs(scrollY - o.y) > 2) scrollTo(0, o.y); setTimeout(step, 120); }; step();
-}
-/** saving volumes on the device: loaded when a page offers a place for it, <div data-offline="VOL"> or <div data-offline="all"> */
-let offP = null;
-function offlineParts() {
-  const find = () => { for (const n of document.querySelectorAll('[data-offline]:not([data-offline-on])')) { n.dataset.offlineOn = ''; (offP ||= import(new URL('offline.js?v=' + CFG.build, here).href)).then((m) => m.mount(n), () => { offP = null; delete n.dataset.offlineOn; }); } };
-  new MutationObserver(find).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); find();
-}
-let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; window.kmInstall = async () => { if (!installer) return false; const i = installer; installer = null; window.kmInstall = null; i.prompt(); const c = await i.userChoice; return c && c.outcome === 'accepted'; }; dispatchEvent(new Event('km-install')); });
 
 // Saving a book: the browser's own download does not pass through the service worker, so links to pdf/ are fetched
 // here (decrypted on the way) and handed over as a file.
@@ -208,6 +140,7 @@ document.addEventListener('click', async (e) => {
   delete a.dataset.kmBusy; a.removeAttribute('aria-busy');
 }, true);
 
+let leaving = false;
 async function logout() {
   leaving = true; await dropKey();
   try { const c = navigator.serviceWorker.controller; if (c) { const done = new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); c.postMessage({ type: 'forget' }, [ch.port2]); setTimeout(res, 1500); }); await done; } } catch (e) { /* ignore */ }
@@ -215,13 +148,10 @@ async function logout() {
 }
 
 (async () => {
-  if (!navigator.serviceWorker || !window.crypto || !crypto.subtle || !window.indexedDB) { unsupported(); return; }
-  register().catch(() => {});                        // tried again, and told, in start()
+  if (!navigator.serviceWorker || !window.crypto || !crypto.subtle || !window.indexedDB) {
+    unsupported(); return;
+  }
   const key = await loadKey();
-  if (key) { if (await verify(key)) { await start(); return; } await dropKey(); ask('הקוד שנשמר במכשיר אינו פותח עוד את האתר. נא להקיש את הקוד העדכני.'); return; }
+  if (key) { const ok = await verify(key); if (ok !== false) { await start(); return; } await dropKey(); ask('הקוד שנשמר במכשיר אינו פותח עוד את האתר. נא להקיש את הקוד העדכני.'); return; }
   ask();
-})().catch((e) => {
-  console.error(e);
-  const g = plain(navigator.onLine === false ? 'אין חיבור לרשת, והאתר עוד לא נשמר במכשיר הזה. נסו שוב כשיהיה חיבור.' : 'אירעה תקלה בפתיחת האתר. נסו לרענן את הדף.', '<button class="gate-go" type="button" id="gate-again">לנסות שוב</button>');
-  g.querySelector('#gate-again').onclick = () => location.reload();
-});
+})().catch((e) => { console.error(e); plain('אירעה תקלה בפתיחת האתר. נסו לרענן את הדף.'); });
